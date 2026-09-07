@@ -10,14 +10,18 @@ The SDK consists of several modules, where each module represents either one Rev
 For a simple and comprehensive guide on how to start using the ReversingLabs SDK, visit the [ReversingLabs SDK Cookbook](https://github.com/reversinglabs/reversinglabs-sdk-cookbook) 
 > and explore the provided steps and examples.
 
+
 ## Table of contents
 - [Spectra Analyze](#spectra-analyze)
 - [Spectra Intelligence](#spectra-intelligence)
 - [Spectra Detect](#spectra-detect)
 - [File Inspection Engine](#file-inspection-engine)
 - [Advanced](#advanced-actions-and-clients-for-other-services)
+- [Examples](#examples)
 
-
+> **Usage examples**  
+Jump down to the [Examples](#examples) section for a quick and simple start.
+> 
 
 ## Spectra Analyze
 #### [API documentation](https://docs.reversinglabs.com/SpectraAnalyze/)
@@ -1086,6 +1090,7 @@ A client class for using the ReversingLabs Spectra Assure API.
 
 ## Examples
 #### Spectra Analyze
+How to create an object for doing requests towards Spectra Analyze:
 ```python
 from ReversingLabs.SDK.a1000 import A1000
 
@@ -1130,6 +1135,7 @@ json_report = response.json()
 ```
 
 #### Spectra Intelligence
+How to create objects of various Spectra Intelligence API classes and how to work with them:
 ```python
 import base64
 from ReversingLabs.SDK.ticloud import FileReputation, URIStatistics, FileDownload, FileUpload, CustomerUsage
@@ -1220,6 +1226,7 @@ reset_response = customer_usage.reset_password(
 ```
 
 #### Spectra Detect
+How to create an object for doing requests towards Spectra Detect:
 ```python
 from ReversingLabs.SDK.tiscale import TitaniumScale
 
@@ -1239,6 +1246,7 @@ results = titanium_scale.upload_sample_and_get_results(
 ```
 
 #### File Inspection Engine
+How to create an object and work with the File Inspection Engine:
 ```python
 from ReversingLabs.SDK.fie import FileInspectionEngine
 
