@@ -549,6 +549,10 @@ v2.14.0 (2026-06-12)
 
 v2.15.0 (2026-09-25)
 -------------------
+### Improvements
+- **ticloud** module
+  - Added `macos15` as an option in Dynamic Analysis platforms.
+
 #### Removals
 - **ticloud** module:
   - Removed the `MalwareFamilyDetection` class because the API behind it is no longer in use.
