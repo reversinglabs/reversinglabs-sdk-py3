@@ -813,15 +813,6 @@ _TCA-0407_
 
 #### Class:
 ```python
-class MalwareFamilyDetection(TiCloudAPI)
-```
-_TCA-0305_
-#### Methods:
-- `get_malware_family`
-    - Returns all malware families to which sample belongs based on the detections from the latest AV scan
-
-#### Class:
-```python
 class VerticalFeedsStatistics(TiCloudAPI)
 ```
 
