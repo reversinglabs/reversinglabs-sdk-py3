@@ -19,9 +19,36 @@ For a simple and comprehensive guide on how to start using the ReversingLabs SDK
 - [Advanced](#advanced-actions-and-clients-for-other-services)
 - [Examples](#examples)
 
+## Quickstart example
+This simple example shows you how to create a FileReputation object, query the Spectra Intelligence File Reputation API and print out the response body.
+```python
+from ReversingLabs.SDK.ticloud import FileReputation
+
+
+host = "https://data.reversinglabs.com"
+username = "username"
+password = "password"
+
+file_reputation = FileReputation(
+    host=host,
+    username=username,
+    password=password
+)
+
+reputation = file_reputation.get_file_reputation(
+    hash_input="cf23df2207d99a74fbe169e3eba035e633b65d94",
+    extended_results=True,
+    show_hashes_in_results=False
+)
+
+print(reputation.text)
+```
+
 > **Usage examples**  
-Jump down to the [Examples](#examples) section for a quick and simple start.
+For more simple and practical examples of using the ReversingLabs SDK usage Jump down to the [Examples](#examples) section to find more .
 > 
+
+
 
 ## Spectra Analyze
 #### [API documentation](https://docs.reversinglabs.com/SpectraAnalyze/)
