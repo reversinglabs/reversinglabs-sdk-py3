@@ -7,7 +7,7 @@ from ReversingLabs.SDK.ticloud import TiCloudAPI, FileReputation, AVScanners, Fi
 	URLThreatIntelligence, AnalyzeURL, DomainThreatIntelligence, IPThreatIntelligence, FileUpload, DeleteFile, \
 	ReanalyzeFile, DataChangeSubscription, DynamicAnalysis, CertificateIndex, RansomwareIndicators, NewMalwareFilesFeed, \
 	NewMalwareURIFeed, ImpHashSimilarity, YARAHunting, YARARetroHunting, TAXIIFeed, CustomerUsage, \
-	NetworkReputation, FileReputationUserOverride, NetworkReputationUserOverride, MalwareFamilyDetection, \
+	NetworkReputation, FileReputationUserOverride, NetworkReputationUserOverride, \
 	VerticalFeedsStatistics, VerticalFeedsSearch, IocDataRetrieval, CertificateAnalytics, CertificateThumbprintSearch, \
 	NewMalwarePlatformFiltered, NewFilesFirstScan, NewFilesFirstAndRescan, FilesWithDetectionChanges, \
 	MWPChangeEventsFeed, CvesExploitedInTheWild, NewExploitOrCveSamplesFoundInWildHourly, \
@@ -1109,24 +1109,6 @@ class TestNetworkReputation:
 			json=post_json,
 			data=None
 		)
-
-
-class TestMalwareFamilyDetection:
-	@classmethod
-	def setup_class(cls):
-		cls.malware_family = MalwareFamilyDetection(HOST, USERNAME, PASSWORD)
-
-	def test_query(self, requests_mock):
-		self.malware_family.get_malware_family(hash_type="SHA1", hash_value=SHA1)
-
-		expected_url = f"{HOST}/api/malware/family/detection/v1/query/sha1/{SHA1}"
-
-		requests_mock.Session.return_value.get.assert_called_with(
-			url=expected_url,
-			headers={"User-Agent": f"{DEFAULT_USER_AGENT}; {self.malware_family.__class__.__name__} get_malware_family"},
-			params=None
-		)
-
 
 class TestVerticalFeedsStatistics:
 	@classmethod
