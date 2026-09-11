@@ -545,6 +545,17 @@ v2.14.0 (2026-06-12)
 - **advanced** module
   - Added the `enriched_malware_detection_feed`, `enriched_mwp_change_feed`, `enriched_new_files_feed`, `enriched_network_iocs_feed` and `enriched_data_change_feed` methods to the `AdvancedActions` class.
 
+
+
+v2.15.0 (2026-09-25)
+-------------------
+### Improvements
+- **ticloud** module
+  - Added `macos15` as an option in Dynamic Analysis platforms.
+
+#### Removals
+- **ticloud** module:
+  - Removed the `MalwareFamilyDetection` class because the API behind it is no longer in use.
   
 
 -------------------

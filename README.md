@@ -10,12 +10,43 @@ The SDK consists of several modules, where each module represents either one Rev
 For a simple and comprehensive guide on how to start using the ReversingLabs SDK, visit the [ReversingLabs SDK Cookbook](https://github.com/reversinglabs/reversinglabs-sdk-cookbook) 
 > and explore the provided steps and examples.
 
+
 ## Table of contents
 - [Spectra Analyze](#spectra-analyze)
 - [Spectra Intelligence](#spectra-intelligence)
 - [Spectra Detect](#spectra-detect)
 - [File Inspection Engine](#file-inspection-engine)
 - [Advanced](#advanced-actions-and-clients-for-other-services)
+- [Examples](#examples)
+
+## Quickstart example
+This simple example shows you how to create a FileReputation object, query the Spectra Intelligence File Reputation API and print out the response body.
+```python
+from ReversingLabs.SDK.ticloud import FileReputation
+
+
+host = "https://data.reversinglabs.com"
+username = "username"
+password = "password"
+
+file_reputation = FileReputation(
+    host=host,
+    username=username,
+    password=password
+)
+
+reputation = file_reputation.get_file_reputation(
+    hash_input="cf23df2207d99a74fbe169e3eba035e633b65d94",
+    extended_results=True,
+    show_hashes_in_results=False
+)
+
+print(reputation.text)
+```
+
+> **Usage examples**  
+For more simple and practical examples of using the ReversingLabs SDK usage Jump down to the [Examples](#examples) section to find more .
+> 
 
 
 
@@ -813,15 +844,6 @@ _TCA-0407_
 
 #### Class:
 ```python
-class MalwareFamilyDetection(TiCloudAPI)
-```
-_TCA-0305_
-#### Methods:
-- `get_malware_family`
-    - Returns all malware families to which sample belongs based on the detections from the latest AV scan
-
-#### Class:
-```python
 class VerticalFeedsStatistics(TiCloudAPI)
 ```
 
@@ -1095,6 +1117,7 @@ A client class for using the ReversingLabs Spectra Assure API.
 
 ## Examples
 #### Spectra Analyze
+How to create an object for doing requests towards Spectra Analyze:
 ```python
 from ReversingLabs.SDK.a1000 import A1000
 
@@ -1139,6 +1162,7 @@ json_report = response.json()
 ```
 
 #### Spectra Intelligence
+How to create objects of various Spectra Intelligence API classes and how to work with them:
 ```python
 import base64
 from ReversingLabs.SDK.ticloud import FileReputation, URIStatistics, FileDownload, FileUpload, CustomerUsage
@@ -1229,6 +1253,7 @@ reset_response = customer_usage.reset_password(
 ```
 
 #### Spectra Detect
+How to create an object for doing requests towards Spectra Detect:
 ```python
 from ReversingLabs.SDK.tiscale import TitaniumScale
 
@@ -1248,6 +1273,7 @@ results = titanium_scale.upload_sample_and_get_results(
 ```
 
 #### File Inspection Engine
+How to create an object and work with the File Inspection Engine:
 ```python
 from ReversingLabs.SDK.fie import FileInspectionEngine
 
