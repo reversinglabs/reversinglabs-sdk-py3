@@ -911,6 +911,10 @@ _TCA-0408_
         2. Send a list of network locations whose classification override needs to be removed.
 - `list_overrides`
     - Returns a list of overrides that the user has made.
+    - Accepts an optional network location type: 'url' (default), 'domain' or 'ip'.
+- `list_overrides_aggregated`
+    - Returns a list of overrides that the user has made, aggregated through multiple paginated requests.
+    - Accepts an optional network location type: 'url' (default), 'domain' or 'ip'.
 
 #### Class:
 ```python

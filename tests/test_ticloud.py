@@ -254,8 +254,48 @@ class TestNetworkReputationUserOverride:
 		requests_mock.Session.return_value.get.assert_called_with(
 			url=expected_url,
 			headers={"User-Agent": f"{DEFAULT_USER_AGENT}; {self.override.__class__.__name__} list_overrides"},
-			params={"format": "json", "next_network_location": None}
+			params={"format": "json", "next_network_location": None, "type": "url"}
 		)
+
+	def test_list_overrides_type(self, requests_mock):
+		self.override.list_overrides(next_page_sha1=SHA1, location_type="ip")
+
+		expected_url = f"{HOST}/api/networking/user_override/v1/query/list_overrides"
+
+		requests_mock.Session.return_value.get.assert_called_with(
+			url=expected_url,
+			headers={"User-Agent": f"{DEFAULT_USER_AGENT}; {self.override.__class__.__name__} list_overrides"},
+			params={"format": "json", "next_network_location": SHA1, "type": "ip"}
+		)
+
+	def test_list_overrides_aggregated_type(self, requests_mock):
+		get_mock = requests_mock.Session.return_value.get
+		get_mock.return_value.status_code = 200
+		get_mock.return_value.json.side_effect = [
+			{"rl": {"user_override": {"network_locations": [{"network_location": "example.com"}],
+									  "next_network_location": SHA1}}},
+			{"rl": {"user_override": {"network_locations": [{"network_location": "example.org"}],
+									  "next_network_location": None}}}
+		]
+
+		results = self.override.list_overrides_aggregated(location_type="domain")
+
+		assert results == [{"network_location": "example.com"}, {"network_location": "example.org"}]
+		assert get_mock.call_args.kwargs["params"] == {"format": "json", "next_network_location": SHA1,
+													   "type": "domain"}
+
+	def test_wrong_input(self, requests_mock):
+		with pytest.raises(WrongInputError, match=r"location_type parameter must be one of the following"):
+			self.override.list_overrides(location_type="hash")
+
+		with pytest.raises(WrongInputError, match=r"A maximum of 100 network locations can be sent in one request"):
+			self.override.reputation_override(
+				override_list=[{"network_location": "1.2.3.4", "type": "ip", "classification": "malicious"}] * 60,
+				remove_overrides_list=[{"network_location": "5.6.7.8", "type": "ip"}] * 41
+			)
+
+		assert not requests_mock.Session.return_value.get.called
+		assert not requests_mock.Session.return_value.post.called
 
 	def test_override(self, requests_mock):
 		override_list = [{
@@ -514,6 +554,101 @@ class TestAdvancedSearch:
 			data=None
 		)
 
+
+	def test_lastseen_sorting(self, requests_mock):
+		requests_mock.Session.return_value.post.return_value.status_code = 200
+
+		self.adv_search.search(query_string="av-count:5", sorting_criteria="lastseen", sorting_order="desc")
+
+		post_json = {"query": "av-count:5", "page": 1, "records_per_page": 10000, "format": "json",
+					 "sort": "lastseen desc"}
+
+		requests_mock.Session.return_value.post.assert_called_with(
+			url=f"{HOST}/api/search/v1/query",
+			headers={"User-Agent": f"{DEFAULT_USER_AGENT}; {self.adv_search.__class__.__name__} search"},
+			params=None,
+			json=post_json,
+			data=None
+		)
+
+	def test_aggregated_continuation(self, requests_mock):
+		post_mock = requests_mock.Session.return_value.post
+		post_mock.return_value.status_code = 200
+		post_mock.return_value.json.side_effect = [
+			{"rl": {"web_search_api": {"entries": [{"sha1": "a"}], "more_pages": True, "next_page": 2}}},
+			{"rl": {"web_search_api": {"entries": [{"sha1": "b"}], "more_pages": False,
+									   "last_search_date": "2026-11-01"}}},
+			{"rl": {"web_search_api": {"entries": [{"sha1": "c"}], "more_pages": False, "end_of_dataset": True}}}
+		]
+
+		results = self.adv_search.search_aggregated(query_string="av-count:5", records_per_page=1)
+
+		assert results == [{"sha1": "a"}, {"sha1": "b"}, {"sha1": "c"}]
+		assert post_mock.call_args_list[1].kwargs["json"]["page"] == 2
+		assert post_mock.call_args.kwargs["json"]["query"] == "(av-count:5) AND firstseen:[* TO 2026-11-01T23:59:59Z]"
+		assert post_mock.call_args.kwargs["json"]["page"] == 1
+
+	def test_aggregated_stops_without_last_search_date(self, requests_mock):
+		post_mock = requests_mock.Session.return_value.post
+		post_mock.return_value.status_code = 200
+		post_mock.return_value.json.side_effect = [
+			{"rl": {"web_search_api": {"entries": [{"sha1": "a"}], "more_pages": False}}}
+		]
+
+		results = self.adv_search.search_aggregated(query_string="av-count:5")
+
+		assert results == [{"sha1": "a"}]
+		assert post_mock.call_count == 1
+
+	def test_aggregated_max_results(self, requests_mock):
+		post_mock = requests_mock.Session.return_value.post
+		post_mock.return_value.status_code = 200
+		post_mock.return_value.json.side_effect = [
+			{"rl": {"web_search_api": {"entries": [{"sha1": "a"}, {"sha1": "b"}], "more_pages": True,
+									   "next_page": 2}}}
+		]
+
+		results = self.adv_search.search_aggregated(query_string="av-count:5", records_per_page=2, max_results=1)
+
+		assert results == [{"sha1": "a"}]
+		assert post_mock.call_count == 1
+
+	def test_aggregated_repeated_last_search_date(self, requests_mock):
+		post_mock = requests_mock.Session.return_value.post
+		post_mock.return_value.status_code = 200
+		post_mock.return_value.json.return_value = {
+			"rl": {"web_search_api": {"entries": [], "more_pages": False, "last_search_date": "2026-11-01"}}
+		}
+
+		with pytest.warns(UserWarning, match=r"same last_search_date twice"):
+			self.adv_search.search_aggregated(query_string="av-count:5")
+
+		assert post_mock.call_count == 2
+
+	def test_aggregated_json_query_no_continuation(self, requests_mock):
+		post_mock = requests_mock.Session.return_value.post
+		post_mock.return_value.status_code = 200
+		post_mock.return_value.json.return_value = {
+			"rl": {"web_search_api": {"entries": [], "more_pages": False, "last_search_date": "2026-11-01"}}
+		}
+
+		with pytest.warns(UserWarning, match=r"can only be continued for string queries"):
+			self.adv_search.search_aggregated(query_string=[{"name": "av-count", "criteria": "eq", "value": 5}])
+
+		assert post_mock.call_count == 1
+
+	def test_aggregated_max_result_depth(self, requests_mock):
+		post_mock = requests_mock.Session.return_value.post
+		post_mock.return_value.status_code = 200
+		post_mock.return_value.json.side_effect = [
+			{"rl": {"web_search_api": {"entries": [{"sha1": str(page)}], "more_pages": True,
+									   "next_page": page + 1}}} for page in range(1, 11)
+		]
+
+		with pytest.warns(UserWarning, match=r"maximum result depth of 100000 records"):
+			self.adv_search.search_aggregated(query_string="av-count:5")
+
+		assert post_mock.call_count == 10
 
 class TestFileDownload:
 	@classmethod
