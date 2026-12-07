@@ -29,6 +29,8 @@ HASH_LENGTH_MAP = {
 
 DEFAULT_USER_AGENT = f"ReversingLabs SDK v{__version__}"
 ADVANCED_SEARCH_SORTING_CRITERIA = ("sha1", "firstseen", "threatname", "sampletype", "filecount", "size")
+TICLOUD_ADVANCED_SEARCH_SORTING_CRITERIA = ("sha1", "firstseen", "lastseen", "threatname", "sampletype",
+                                            "filecount", "size")
 
 
 class WrongInputError(Exception):
