@@ -14,8 +14,8 @@ import requests
 from datetime import datetime, timedelta, timezone
 from warnings import warn
 
-from ReversingLabs.SDK.helper import ADVANCED_SEARCH_SORTING_CRITERIA, DEFAULT_USER_AGENT, HASH_LENGTH_MAP, \
-    RESPONSE_CODE_ERROR_MAP, MD5, SHA1, SHA256, SHA512, NoFileTypeError, NotFoundError, \
+from ReversingLabs.SDK.helper import TICLOUD_ADVANCED_SEARCH_SORTING_CRITERIA, DEFAULT_USER_AGENT, \
+    HASH_LENGTH_MAP, RESPONSE_CODE_ERROR_MAP, MD5, SHA1, SHA256, SHA512, NoFileTypeError, NotFoundError, \
     WrongInputError, validate_hashes
 
 
@@ -26,6 +26,7 @@ CLASSIFICATIONS = ("MALICIOUS", "SUSPICIOUS", "KNOWN", "UNKNOWN")
 AVAILABLE_PLATFORMS = ("windows7", "windows10", "windows11", "macos11", "linux", "android12", "macos15")
 VERTICAL_FEEDS_CATEGORIES = ("financial", "retail", "ransomware", "apt", "exploit", "configuration")
 IOC_CLASSIFICATION = ["MALICIOUS", "SUSPICIOUS"]
+NETWORK_LOCATION_TYPES = ("url", "domain", "ip")
 IOC_VERTICAL_CATEGORIES = ("financial", "ransomware", "apt", "exploit", "retail", "bots", "healthcare")
 IOC_MALWARE_TYPE = ("Infostealer", "Dropper", "Spyware", "Trojan", "Backdoor", "Dialer", "Worm", "Downloader",
                     "Keylogger", "Adware", "Malware", "Rogue", "PUA", "Packed", "Exploit", "Virus",
@@ -1128,6 +1129,7 @@ class AdvancedSearch(TiCloudAPI):
     """TCA-0320 - Advanced Search"""
 
     __SINGLE_QUERY_ENDPOINT = "/api/search/v1/query"
+    __MAX_RESULT_DEPTH = 100000
 
     def __init__(self, host, username, password, verify=True, proxies=None, user_agent=DEFAULT_USER_AGENT,
                  allow_none_return=False):
@@ -1141,14 +1143,16 @@ class AdvancedSearch(TiCloudAPI):
         The query string must be composed of key-value pairs separated by space.
         A key is separated from its value by a colon symbol and no spaces.
         If a page number is not provided, the first page of results will be returned.
+        If the query contains an inline 'lastseen' range and no sorting criteria is defined,
+        the results are sorted by 'lastseen desc'.
             Query string example:
 
             'av-count:5 available:TRUE'
 
-            :param query_string: search query; can be a string or a dict
-            :type query_string: str or dict
+            :param query_string: search query; can be a string or a list of JSON query objects
+            :type query_string: str or list[dict]
             :param sorting_criteria: define the criteria used in sorting; possible values are 'sha1', 'firstseen',
-            'threatname', 'sampletype', 'filecount', 'size'
+            'lastseen', 'threatname', 'sampletype', 'filecount', 'size'
             :type sorting_criteria: str
             :param sorting_order: sorting order; possible values are 'desc', 'asc'
             :type sorting_order: str
@@ -1168,10 +1172,10 @@ class AdvancedSearch(TiCloudAPI):
         post_json = {"query": query_string, "page": page_number, "records_per_page": records_per_page, "format": "json"}
 
         if sorting_criteria:
-            if sorting_criteria not in ADVANCED_SEARCH_SORTING_CRITERIA or sorting_order not in ("desc", "asc"):
+            if sorting_criteria not in TICLOUD_ADVANCED_SEARCH_SORTING_CRITERIA or sorting_order not in ("desc", "asc"):
                 raise WrongInputError("Sorting criteria must be one of the following options: {criteria}. "
                                       "Sorting order needs to be 'desc' or 'asc'.".format(
-                                       criteria=ADVANCED_SEARCH_SORTING_CRITERIA
+                                       criteria=TICLOUD_ADVANCED_SEARCH_SORTING_CRITERIA
                                       ))
 
             sorting_expression = "{criteria} {order}".format(
@@ -1194,13 +1198,16 @@ class AdvancedSearch(TiCloudAPI):
         A key is separated from its value by a colon symbol and no spaces.
         Results from individual responses are aggregated into one list and returned.
         The 'max_results' parameter defines the maximum desired number of results to be returned.
+        If the API stops a search early because of its time budget, it returns a 'last_search_date'.
+        In that case, this method continues the search by adding 'firstseen:[* TO <last_search_date>T23:59:59Z]'
+        to the query. Continuation is supported only for string queries and is not available for 'asc' sorting.
             Query string example:
             'av-count:5 available:TRUE'
 
-            :param query_string: search query; can be a string or a dict
-            :type query_string: str or dict
+            :param query_string: search query; can be a string or a list of JSON query objects
+            :type query_string: str or list[dict]
             :param sorting_criteria: define the criteria used in sorting; possible values are 'sha1', 'firstseen',
-            'threatname', 'sampletype', 'filecount', 'size'
+            'lastseen', 'threatname', 'sampletype', 'filecount', 'size'
             :type sorting_criteria: str
             :param sorting_order: sorting order; possible values are 'desc', 'asc'
             :type sorting_order: str
@@ -1213,33 +1220,58 @@ class AdvancedSearch(TiCloudAPI):
             :rtype: list
         """
         results = []
+        current_query = query_string
         next_page = 1
-        more_pages = True
+        previous_search_date = None
 
-        while more_pages:
+        while True:
             response = self.search(
-                query_string=query_string,
+                query_string=current_query,
                 sorting_criteria=sorting_criteria,
                 sorting_order=sorting_order,
                 page_number=next_page,
                 records_per_page=records_per_page
             )
 
-            response_json = response.json()
+            response_json = response.json().get("rl").get("web_search_api")
 
-            entries = response_json.get("rl").get("web_search_api").get("entries", [])
+            entries = response_json.get("entries", [])
             results.extend(entries)
 
-            next_page = response_json.get("rl").get("web_search_api").get("next_page", None)
-            more_pages = response_json.get("rl").get("web_search_api").get("more_pages", False)
+            if max_results and len(results) >= max_results:
+                return results[:max_results]
 
-            if not max_results:
-                if not more_pages:
+            more_pages = response_json.get("more_pages", False)
+            last_search_date = response_json.get("last_search_date", None)
+
+            if more_pages:
+                next_page = response_json.get("next_page", next_page + 1)
+
+                if next_page * records_per_page > self.__MAX_RESULT_DEPTH:
+                    warn("The search reached the maximum result depth of {depth} records. The returned results "
+                         "might be incomplete.".format(depth=self.__MAX_RESULT_DEPTH))
                     return results
 
-            else:
-                if not more_pages or len(results) >= max_results:
-                    return results[:max_results]
+                continue
+
+            if not last_search_date or response_json.get("end_of_dataset"):
+                return results
+
+            if not isinstance(query_string, str):
+                warn("The search was stopped early by the API and can only be continued for string queries. "
+                     "The returned results might be incomplete.")
+                return results
+
+            if last_search_date == previous_search_date:
+                warn("The API returned the same last_search_date twice. The returned results might be incomplete.")
+                return results
+
+            previous_search_date = last_search_date
+            current_query = "({query}) AND firstseen:[* TO {date}T23:59:59Z]".format(
+                query=query_string,
+                date=last_search_date
+            )
+            next_page = 1
 
 
 class FileDownload(TiCloudAPI):
@@ -5797,6 +5829,7 @@ class NetworkReputationUserOverride(TiCloudAPI):
 
     __OVERRIDE_ENDPOINT = "/api/networking/user_override/v1/query/{post_format}"
     __LIST_OVERRIDES_ENDPOINT = "/api/networking/user_override/v1/query/list_overrides"
+    __MAX_NETWORK_LOCATIONS = 100
 
     def __init__(self, host, username, password, verify=True, proxies=None, user_agent=DEFAULT_USER_AGENT,
                  allow_none_return=False):
@@ -5809,16 +5842,25 @@ class NetworkReputationUserOverride(TiCloudAPI):
         """This method enables two actions in one request:
         1. Send a list of network locations whose classification needs to be overriden
         2. Send a list of network locations whose classification override needs to be removed
+        A maximum of 100 network locations can be sent in one request, counting both lists together.
             :param override_list: a list of network locations whose classification needs to be overriden;
             format of one object:
             {
                 'network_location': 'example_network_location',
                 'type': 'network_location_type',
                 'classification': 'new_classification',
+                'TTL': 'lifespan_in_seconds',
+                'threat_level': 'threat_level',
                 'categories': ['list', 'of', 'arbitrary', 'categories']
             }
                 'network_location', 'type' and 'classification' are required elements;
-                currently the only supported type is 'url'
+                supported types are 'url', 'domain' and 'ip';
+                for the 'ip' type, 'network_location' can be a single IP address, a CIDR block or an IP range
+                (for example: '1.2.3.0-1.2.3.255');
+                supported classifications are 'malicious', 'suspicious', 'known' and 'unknown';
+                'TTL' is the override lifespan in seconds; if not set, the override does not expire;
+                'threat_level' is an integer from 0 to 5; 'known' allows only 0 (default 0),
+                'suspicious' and 'malicious' allow 1 to 5 (default 5) and 'unknown' does not allow setting it
             :type override_list: list[dict]
 
             :param remove_overrides_list: a list of network locations whose classification override needs to be removed;
@@ -5828,7 +5870,7 @@ class NetworkReputationUserOverride(TiCloudAPI):
                 'type': 'network_location_type'
             }
                 'network_location' and 'type' are  required elements;
-                currently the only supported type is 'url'
+                supported types are 'url', 'domain' and 'ip'
             :type remove_overrides_list: list[dict]
 
             :return: response
@@ -5851,6 +5893,12 @@ class NetworkReputationUserOverride(TiCloudAPI):
         else:
             remove_overrides_list = []
 
+        if len(override_list) + len(remove_overrides_list) > self.__MAX_NETWORK_LOCATIONS:
+            raise WrongInputError("A maximum of {max_locations} network locations can be sent in one request, "
+                                  "counting both override_list and remove_overrides_list.".format(
+                                   max_locations=self.__MAX_NETWORK_LOCATIONS
+                                  ))
+
         post_json = {"rl": {"query": {"user_override":
                                           {"override_network_locations": override_list,
                                            "remove_overrides": remove_overrides_list}, "response_format": "json"}}}
@@ -5865,16 +5913,24 @@ class NetworkReputationUserOverride(TiCloudAPI):
 
         return response
 
-    def list_overrides(self, next_page_sha1=None):
+    def list_overrides(self, next_page_sha1=None, location_type="url"):
         """Returns a list of overrides that the user has made.
             :param next_page_sha1: optional SHA-1 string of the next page of results
             :type next_page_sha1: str
+            :param location_type: type of the listed network locations; possible values are 'url', 'domain' and 'ip'
+            :type location_type: str
             :return: response
             :rtype: requests.Response
         """
+        if location_type not in NETWORK_LOCATION_TYPES:
+            raise WrongInputError("location_type parameter must be one of the following: {types}".format(
+                types=NETWORK_LOCATION_TYPES
+            ))
+
         query_params = {
             "format": "json",
-            "next_network_location": next_page_sha1
+            "next_network_location": next_page_sha1,
+            "type": location_type
         }
 
         url = self._url.format(endpoint=self.__LIST_OVERRIDES_ENDPOINT)
@@ -5885,12 +5941,14 @@ class NetworkReputationUserOverride(TiCloudAPI):
 
         return response
 
-    def list_overrides_aggregated(self, max_results=None):
+    def list_overrides_aggregated(self, max_results=None, location_type="url"):
         """Returns a list of overrides that the user has made.
         This method automatically handles paging and returns a list of results instead of a Response object.
             :param max_results: number of results to be returned in the list;
             set as integer to receive a defined number of results or leave as None to receive all available results
             :type max_results: int or None
+            :param location_type: type of the listed network locations; possible values are 'url', 'domain' and 'ip'
+            :type location_type: str
             :return: list of results
            :rtype: list
         """
@@ -5898,7 +5956,7 @@ class NetworkReputationUserOverride(TiCloudAPI):
         next_page_sha1 = ""
 
         while True:
-            response = self.list_overrides(next_page_sha1=next_page_sha1)
+            response = self.list_overrides(next_page_sha1=next_page_sha1, location_type=location_type)
 
             response_json = response.json()
 
